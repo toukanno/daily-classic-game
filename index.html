@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>デイリークラシックゲーム</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#0a0a1a;color:#fff;font-family:'Segoe UI',sans-serif;display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:10px}
+h1{font-size:1.3rem;background:linear-gradient(90deg,#ff6b6b,#ffd93d,#6bcb77,#4d96ff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;margin-bottom:4px}
+#dayLabel{font-size:.85rem;color:#aaa;margin-bottom:8px}
+#selector{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap;justify-content:center}
+.day-btn{padding:4px 10px;border:1px solid #444;background:#1a1a2e;color:#aaa;border-radius:6px;cursor:pointer;font-size:.7rem}
+.day-btn.active{background:#4d96ff;color:#fff;border-color:#4d96ff}
+canvas{background:#111;border-radius:8px;border:1px solid #333;display:block;max-width:100%;touch-action:none}
+#score{font-size:.9rem;margin-top:6px;color:#ffd93d}
+#instructions{font-size:.75rem;color:#888;margin-top:4px;text-align:center;max-width:400px}
+</style>
+</head>
+<body>
+<h1>デイリークラシックゲーム</h1>
+<div id="dayLabel"></div>
+<div id="selector"></div>
+<canvas id="c" width="400" height="400"></canvas>
+<div id="score"></div>
+<div id="instructions"></div>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+const days=['月','火','水','木','金','土','日'];
+const games=['ポン','ブロック崩し','スネーク','テトリス','インベーダー','モグラたたき','神経衰弱'];
+let currentGame=-1,animId,score=0,gameState={};
+
+const sel=document.getElementById('selector');
+days.forEach((d,i)=>{
+  const b=document.createElement('button');
+  b.className='day-btn';b.textContent=d+'・'+games[i];
+  b.onclick=()=>loadGame(i);sel.appendChild(b);
+});
+
+function loadGame(idx){
+  cancelAnimationFrame(animId);
+  currentGame=idx;score=0;gameState={};
+  document.querySelectorAll('.day-btn').forEach((b,i)=>b.classList.toggle('active',i===idx));
+  document.getElementById('dayLabel').textContent=days[idx]+'曜日: '+games[idx];
+  document.getElementById('score').textContent='スコア: 0';
+  const ins=['左右キーでパドル操作','左右キーでパドル操作','矢印キーで方向操作','左右キー+下キー、上で回転','左右キー+スペースで射撃','モグラをクリック/タップ','カードをクリック/タップ'];
+  document.getElementById('instructions').textContent=ins[idx];
+  [initPong,initBreakout,initSnake,initTetris,initInvaders,initWhack,initMemory][idx]();
+}
+
+// --- PONG ---
+function initPong(){
+  const s=gameState;s.py=170;s.ay=170;s.bx=200;s.by=200;s.bdx=3;s.bdy=2;s.ascore=0;s.pscore=0;
+  function tick(){
+    ctx.fillStyle='#111';ctx.fillRect(0,0,400,400);
+    s.bx+=s.bdx;s.by+=s.bdy;
+    if(s.by<=0||s.by>=395)s.bdy*=-1;
+    if(s.bx<=15&&s.by>s.py&&s.by<s.py+60)s.bdx=Math.abs(s.bdx);
+    if(s.bx>=380&&s.by>s.ay&&s.by<s.ay+60)s.bdx=-Math.abs(s.bdx);
+    if(s.bx<0){s.ascore++;s.bx=200;s.by=200}
+    if(s.bx>400){s.pscore++;s.bx=200;s.by=200}
+    s.ay+=(s.by-s.ay-30)*.04;
+    ctx.fillStyle='#4d96ff';ctx.fillRect(5,s.py,10,60);
+    ctx.fillStyle='#ff6b6b';ctx.fillRect(385,s.ay,10,60);
+    ctx.fillStyle='#ffd93d';ctx.beginPath();ctx.arc(s.bx,s.by,5,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#fff';ctx.font='20px monospace';ctx.fillText(s.pscore+' : '+s.ascore,170,30);
+    document.getElementById('score').textContent=`スコア: ${s.pscore} - ${s.ascore}`;
+    animId=requestAnimationFrame(tick);
+  }
+  tick();
+}
+
+// --- BREAKOUT ---
+function initBreakout(){
+  const s=gameState;s.px=170;s.bx=200;s.by=350;s.bdx=3;s.bdy=-3;
+  s.bricks=[];for(let r=0;r<4;r++)for(let c=0;c<8;c++)s.bricks.push({x:c*48+8,y:r*20+30,w:44,h:16,alive:true});
+  function tick(){
+    ctx.fillStyle='#111';ctx.fillRect(0,0,400,400);
+    s.bx+=s.bdx;s.by+=s.bdy;
+    if(s.bx<=0||s.bx>=400)s.bdx*=-1;
+    if(s.by<=0)s.bdy=Math.abs(s.bdy);
+    if(s.by>=380&&s.bx>s.px&&s.bx<s.px+60)s.bdy=-Math.abs(s.bdy);
+    if(s.by>400){s.bx=200;s.by=350;s.bdx=3;s.bdy=-3}
+    s.bricks.forEach(b=>{if(b.alive&&s.bx>b.x&&s.bx<b.x+b.w&&s.by>b.y&&s.by<b.y+b.h){b.alive=false;s.bdy*=-1;score++;document.getElementById('score').textContent='スコア: '+score}});
+    const colors=['#ff6b6b','#ffd93d','#6bcb77','#4d96ff'];
+    s.bricks.forEach((b,i)=>{if(b.alive){ctx.fillStyle=colors[Math.floor(i/8)];ctx.fillRect(b.x,b.y,b.w,b.h)}});
+    ctx.fillStyle='#4d96ff';ctx.fillRect(s.px,385,60,10);
+    ctx.fillStyle='#ffd93d';ctx.beginPath();ctx.arc(s.bx,s.by,5,0,Math.PI*2);ctx.fill();
+    animId=requestAnimationFrame(tick);
+  }
+  tick();
+}
+
+// --- SNAKE ---
+function initSnake(){
+  const s=gameState;s.snake=[{x:10,y:10}];s.dir={x:1,y:0};s.food={x:15,y:10};s.t=0;
+  function tick(){
+    if(++s.t%8!==0){animId=requestAnimationFrame(tick);return}
+    const head={x:s.snake[0].x+s.dir.x,y:s.snake[0].y+s.dir.y};
+    if(head.x<0||head.x>=20||head.y<0||head.y>=20||s.snake.some(p=>p.x===head.x&&p.y===head.y)){
+      s.snake=[{x:10,y:10}];s.dir={x:1,y:0};score=0;
+    }else{
+      s.snake.unshift(head);
+      if(head.x===s.food.x&&head.y===s.food.y){score++;s.food={x:Math.floor(Math.random()*20),y:Math.floor(Math.random()*20)}}
+      else s.snake.pop();
+    }
+    ctx.fillStyle='#111';ctx.fillRect(0,0,400,400);
+    ctx.fillStyle='#6bcb77';s.snake.forEach(p=>ctx.fillRect(p.x*20,p.y*20,18,18));
+    ctx.fillStyle='#ff6b6b';ctx.fillRect(s.food.x*20,s.food.y*20,18,18);
+    document.getElementById('score').textContent='スコア: '+score;
+    animId=requestAnimationFrame(tick);
+  }
+  tick();
+}
+
+// --- TETRIS MINI ---
+function initTetris(){
+  const s=gameState;const W=10,H=20,SZ=20;
+  s.board=Array.from({length:H},()=>Array(W).fill(0));
+  const shapes=[[[1,1,1,1]],[[1,1],[1,1]],[[0,1,0],[1,1,1]],[[1,1,0],[0,1,1]],[[0,1,1],[1,1,0]]];
+  function newPiece(){s.piece=shapes[Math.floor(Math.random()*shapes.length)];s.px=3;s.py=0}
+  function collides(px,py,piece){
+    for(let r=0;r<piece.length;r++)for(let c=0;c<piece[r].length;c++)
+      if(piece[r][c]&&(py+r>=H||px+c<0||px+c>=W||s.board[py+r]?.[px+c]))return true;return false;
+  }
+  function place(){
+    for(let r=0;r<s.piece.length;r++)for(let c=0;c<s.piece[r].length;c++)
+      if(s.piece[r][c])s.board[s.py+r][s.px+c]=1;
+    for(let r=H-1;r>=0;r--)if(s.board[r].every(v=>v)){s.board.splice(r,1);s.board.unshift(Array(W).fill(0));score+=10;r++}
+    newPiece();if(collides(s.px,s.py,s.piece)){s.board=Array.from({length:H},()=>Array(W).fill(0));score=0}
+  }
+  newPiece();s.t=0;
+  function tick(){
+    if(++s.t%15===0){if(collides(s.px,s.py+1,s.piece))place();else s.py++}
+    ctx.fillStyle='#111';ctx.fillRect(0,0,400,400);
+    const ox=100;
+    for(let r=0;r<H;r++)for(let c=0;c<W;c++){ctx.fillStyle=s.board[r][c]?'#4d96ff':'#1a1a2e';ctx.fillRect(ox+c*SZ,r*SZ,SZ-1,SZ-1)}
+    ctx.fillStyle='#ffd93d';
+    for(let r=0;r<s.piece.length;r++)for(let c=0;c<s.piece[r].length;c++)
+      if(s.piece[r][c])ctx.fillRect(ox+(s.px+c)*SZ,(s.py+r)*SZ,SZ-1,SZ-1);
+    document.getElementById('score').textContent='スコア: '+score;
+    animId=requestAnimationFrame(tick);
+  }
+  s.move=(dx)=>{if(!collides(s.px+dx,s.py,s.piece))s.px+=dx};
+  s.drop=()=>{if(!collides(s.px,s.py+1,s.piece))s.py++};
+  s.rotate=()=>{
+    const p=s.piece,nr=p[0].length,nc=p.length;
+    const rotated=Array.from({length:nr},(_,r)=>Array.from({length:nc},(_,c)=>p[nc-1-c][r]));
+    if(!collides(s.px,s.py,rotated))s.piece=rotated;
+  };
+  tick();
+}
+
+// --- INVADERS ---
+function initInvaders(){
+  const s=gameState;s.px=185;s.bullets=[];s.enemies=[];s.t=0;
+  for(let r=0;r<3;r++)for(let c=0;c<8;c++)s.enemies.push({x:c*45+30,y:r*35+30,alive:true});
+  s.edir=1;
+  function tick(){
+    s.t++;ctx.fillStyle='#111';ctx.fillRect(0,0,400,400);
+    s.bullets=s.bullets.filter(b=>{b.y-=5;return b.y>0});
+    if(s.t%60===0){let edge=s.enemies.filter(e=>e.alive);
+      let mx=Math.max(...edge.map(e=>e.x)),mn=Math.min(...edge.map(e=>e.x));
+      if(mx>370||mn<10){s.edir*=-1;s.enemies.forEach(e=>e.y+=15)}
+    }
+    s.enemies.filter(e=>e.alive).forEach(e=>e.x+=s.edir*.5);
+    s.bullets.forEach(b=>{s.enemies.forEach(e=>{if(e.alive&&Math.abs(b.x-e.x-10)<12&&Math.abs(b.y-e.y-10)<12){e.alive=false;b.y=-10;score++;document.getElementById('score').textContent='スコア: '+score}})});
+    ctx.fillStyle='#4d96ff';ctx.fillRect(s.px,370,30,15);
+    ctx.fillStyle='#ffd93d';s.bullets.forEach(b=>ctx.fillRect(b.x-1,b.y,3,8));
+    const ec=['#ff6b6b','#ffd93d','#6bcb77'];
+    s.enemies.forEach((e,i)=>{if(e.alive){ctx.fillStyle=ec[Math.floor(i/8)];ctx.fillRect(e.x,e.y,20,20)}});
+    animId=requestAnimationFrame(tick);
+  }
+  s.shoot=()=>{s.bullets.push({x:s.px+15,y:365})};
+  tick();
+}
+
+// --- WHACK A MOLE ---
+function initWhack(){
+  const s=gameState;s.moles=Array(9).fill(false);s.t=0;
+  canvas.width=400;canvas.height=400;
+  function tick(){
+    if(++s.t%40===0){s.moles.fill(false);const i=Math.floor(Math.random()*9);s.moles[i]=true}
+    ctx.fillStyle='#111';ctx.fillRect(0,0,400,400);
+    for(let i=0;i<9;i++){
+      const x=(i%3)*130+15,y=Math.floor(i/3)*130+15;
+      ctx.fillStyle='#3a2a1a';ctx.fillRect(x,y,110,110);
+      if(s.moles[i]){ctx.fillStyle='#8d6e63';ctx.beginPath();ctx.arc(x+55,y+55,35,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='#000';ctx.beginPath();ctx.arc(x+45,y+48,4,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(x+65,y+48,4,0,Math.PI*2);ctx.fill()}
+      else{ctx.fillStyle='#2a1a0a';ctx.fillRect(x+20,y+80,70,15)}
+    }
+    document.getElementById('score').textContent='スコア: '+score;
+    animId=requestAnimationFrame(tick);
+  }
+  canvas.onclick=canvas.ontouchstart=e=>{
+    const rect=canvas.getBoundingClientRect();
+    const sx=400/rect.width,sy=400/rect.height;
+    const cx=(e.clientX??e.touches[0].clientX-rect.left)*sx,cy=(e.clientY??e.touches[0].clientY-rect.top)*sy;
+    const ex=cx-rect.left*sx+rect.left*sx,ey=cy;// simplified
+    for(let i=0;i<9;i++){
+      const x=(i%3)*130+70,y=Math.floor(i/3)*130+70;
+      if(s.moles[i]&&Math.abs(cx-x)<50&&Math.abs(cy-y)<50){s.moles[i]=false;score++}
+    }
+  };
+  tick();
+}
+
+// --- MEMORY ---
+function initMemory(){
+  const emojis=['🍎','🍊','🍋','🍇','🍓','🐱','🐶','🎃'];
+  const cards=[...emojis,...emojis].sort(()=>Math.random()-.5);
+  const s=gameState;s.cards=cards.map(e=>({emoji:e,flipped:false,matched:false}));s.first=-1;s.locked=false;
+  function draw(){
+    ctx.fillStyle='#111';ctx.fillRect(0,0,400,400);
+    for(let i=0;i<16;i++){
+      const x=(i%4)*95+12,y=Math.floor(i/4)*95+12,c=s.cards[i];
+      if(c.matched){ctx.fillStyle='#1a3a1a';ctx.fillRect(x,y,85,85);ctx.font='36px serif';ctx.fillText(c.emoji,x+25,y+55)}
+      else if(c.flipped){ctx.fillStyle='#2a2a4e';ctx.fillRect(x,y,85,85);ctx.font='36px serif';ctx.fillText(c.emoji,x+25,y+55)}
+      else{ctx.fillStyle='#4d96ff';ctx.fillRect(x,y,85,85);ctx.fillStyle='#fff';ctx.font='28px serif';ctx.fillText('?',x+33,y+52)}
+    }
+    document.getElementById('score').textContent='スコア: '+score;
+  }
+  canvas.onclick=e=>{
+    if(s.locked)return;
+    const rect=canvas.getBoundingClientRect();
+    const sx=400/rect.width,sy=400/rect.height;
+    const cx=(e.clientX-rect.left)*sx,cy=(e.clientY-rect.top)*sy;
+    const col=Math.floor((cx-12)/95),row=Math.floor((cy-12)/95);
+    if(col<0||col>3||row<0||row>3)return;
+    const idx=row*4+col;
+    if(s.cards[idx].flipped||s.cards[idx].matched)return;
+    s.cards[idx].flipped=true;draw();
+    if(s.first===-1){s.first=idx}
+    else{
+      s.locked=true;
+      const fi=s.first;s.first=-1;
+      if(s.cards[fi].emoji===s.cards[idx].emoji){s.cards[fi].matched=true;s.cards[idx].matched=true;score++;s.locked=false;draw()}
+      else{setTimeout(()=>{s.cards[fi].flipped=false;s.cards[idx].flipped=false;s.locked=false;draw()},800)}
+    }
+  };
+  draw();
+}
+
+// KEYBOARD
+document.addEventListener('keydown',e=>{
+  const s=gameState;
+  if(currentGame===0){if(e.key==='ArrowLeft')s.py=Math.max(0,s.py-15);if(e.key==='ArrowRight')s.py=Math.min(340,s.py+15)}
+  if(currentGame===1){if(e.key==='ArrowLeft')s.px=Math.max(0,s.px-15);if(e.key==='ArrowRight')s.px=Math.min(340,s.px+15)}
+  if(currentGame===2){
+    if(e.key==='ArrowLeft'&&s.dir.x!==1)s.dir={x:-1,y:0};
+    if(e.key==='ArrowRight'&&s.dir.x!==-1)s.dir={x:1,y:0};
+    if(e.key==='ArrowUp'&&s.dir.y!==1)s.dir={x:0,y:-1};
+    if(e.key==='ArrowDown'&&s.dir.y!==-1)s.dir={x:0,y:1};
+  }
+  if(currentGame===3){if(e.key==='ArrowLeft')s.move(-1);if(e.key==='ArrowRight')s.move(1);if(e.key==='ArrowDown')s.drop();if(e.key==='ArrowUp')s.rotate()}
+  if(currentGame===4){if(e.key==='ArrowLeft')s.px=Math.max(0,s.px-8);if(e.key==='ArrowRight')s.px=Math.min(370,s.px+8);if(e.key===' ')s.shoot()}
+  e.preventDefault();
+});
+
+// Touch controls for movement games
+let touchX=null;
+canvas.addEventListener('touchstart',e=>{touchX=e.touches[0].clientX});
+canvas.addEventListener('touchmove',e=>{
+  if(touchX===null)return;
+  const dx=e.touches[0].clientX-touchX;touchX=e.touches[0].clientX;
+  const s=gameState;
+  if(currentGame===0)s.py=Math.max(0,Math.min(340,s.py+dx*.5));
+  if(currentGame===1)s.px=Math.max(0,Math.min(340,s.px+dx*.5));
+  if(currentGame===4)s.px=Math.max(0,Math.min(370,s.px+dx*.5));
+  e.preventDefault();
+},{passive:false});
+
+// Auto-select today's game
+loadGame(new Date().getDay()===0?6:new Date().getDay()-1);
+</script>
+</body>
+</html>
